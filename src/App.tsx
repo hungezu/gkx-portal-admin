@@ -4,6 +4,7 @@ import {
   ArrowUp,
   BarChart3,
   Bell,
+  BriefcaseBusiness,
   CalendarDays,
   Check,
   CheckCircle2,
@@ -24,7 +25,6 @@ import {
   LockKeyhole,
   LogOut,
   Menu,
-  MessageSquareMore,
   Minus,
   MoreHorizontal,
   Network,
@@ -43,9 +43,13 @@ import {
 } from "lucide-react";
 import { cloneElement, isValidElement, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { OfficialAssets } from "./OfficialAssets";
+import { officialLibraries, officialTemplates } from "./official-assets-data";
 
 type PageKey =
   | "report-management"
+  | "official-knowledge"
+  | "official-templates"
   | "workflow-center"
   | "form-center"
   | "audit-content"
@@ -56,10 +60,17 @@ type PageKey =
   | "role-management"
   | "page-management"
   | "resource-management"
-  | "permission-config";
+  | "talent-resources"
+  | "report-resources"
+  | "thinktank-resources"
+  | "permission-config"
+  | "permission-roles"
+  | "permission-pages"
+  | "permission-resources";
 
 type ModalType =
   | "report"
+  | "report-reason"
   | "tracking"
   | "user"
   | "role"
@@ -87,73 +98,82 @@ type FeedbackNotice = {
 type FeedbackTone = "info" | "success" | "warning" | "error";
 type Notify = (message: string, tone?: FeedbackTone) => void;
 
-type NavChild = { key: PageKey; label: string };
+type AdminNavItem =
+  | { key: PageKey; label: string; icon?: LucideIcon }
+  | { label: string; icon: LucideIcon; children: AdminNavItem[] };
 
-type NavItem = {
-  label: string;
-  icon: LucideIcon;
-  key?: PageKey;
-  children?: NavChild[];
-};
-
-type NavSection = {
-  label: string;
-  items: NavItem[];
-};
-
-const navSections: NavSection[] = [
+const adminNavigation: AdminNavItem[] = [
+  { key: "report-management", label: "报告管理", icon: FileText },
   {
-    label: "系统管理",
-    items: [
-      { key: "report-management", label: "报告管理", icon: FileText },
+    label: "官方资产", icon: FolderOpen, children: [
+      { key: "official-knowledge", label: "官方知识库" },
+      { key: "official-templates", label: "官方模板" },
+    ],
+  },
+  {
+    label: "权限管理", icon: KeyRound, children: [
       {
-        label: "审核管理",
-        icon: ShieldCheck,
-        children: [
-          { key: "workflow-center", label: "流程中心" },
-          { key: "form-center", label: "表单中心" },
-          { key: "audit-content", label: "审核内容" },
+        label: "资源管理", icon: Database, children: [
+          { key: "resource-management", label: "接口资源管理" },
+          { key: "talent-resources", label: "人才库资源" },
+          { key: "report-resources", label: "报告资源" },
+          { key: "thinktank-resources", label: "智库资源" },
         ],
       },
+      { key: "user-management", label: "用户管理" },
+      { key: "page-management", label: "页面管理" },
       {
-        label: "埋点管理",
-        icon: Activity,
-        children: [
-          { key: "event-info", label: "埋点信息" },
-          { key: "event-dashboard", label: "数据看板" },
+        label: "权限配置", icon: ShieldCheck, children: [
+          { key: "permission-config", label: "用户" },
+          { key: "permission-roles", label: "角色" },
+          { key: "permission-pages", label: "页面" },
+          { key: "permission-resources", label: "资源" },
         ],
       },
     ],
   },
   {
-    label: "权限管理",
-    items: [
-      { key: "user-management", label: "用户管理", icon: Users },
-      { key: "role-management", label: "角色管理", icon: ShieldCheck },
-      { key: "page-management", label: "页面管理", icon: LayoutGrid },
-      { key: "resource-management", label: "资源管理", icon: Database },
-      { key: "permission-config", label: "权限配置", icon: KeyRound },
+    label: "审核管理", icon: ShieldCheck, children: [
+      { key: "workflow-center", label: "流程中心" },
+      { key: "form-center", label: "表单中心" },
+      { key: "audit-content", label: "评论审核" },
+    ],
+  },
+  {
+    label: "埋点管理", icon: Activity, children: [
+      { key: "event-info", label: "埋点信息管理" },
+      { key: "event-dashboard", label: "埋点数据统计" },
     ],
   },
 ];
 
-const allMenuItems = navSections.flatMap((section) =>
-  section.items.flatMap((item) => item.key ? [{ key: item.key, label: item.label }] : item.children ?? [])
-);
+function navigationLeaves(items: AdminNavItem[]): { key: PageKey; label: string }[] {
+  return items.flatMap((item) => "key" in item ? [{ key: item.key, label: item.label }] : navigationLeaves(item.children));
+}
+
+const allMenuItems = navigationLeaves(adminNavigation);
 
 const pageLabels: Record<PageKey, string> = {
   "report-management": "报告管理",
+  "official-knowledge": "官方知识库",
+  "official-templates": "官方模板",
   "workflow-center": "流程中心",
   "form-center": "表单中心",
-  "audit-content": "审核内容管理",
-  "event-info": "埋点信息",
-  "event-dashboard": "数据看板",
+  "audit-content": "评论审核",
+  "event-info": "埋点信息管理",
+  "event-dashboard": "埋点数据统计",
   "org-management": "组织管理",
   "user-management": "用户管理",
   "role-management": "角色管理",
   "page-management": "页面管理",
-  "resource-management": "资源管理",
-  "permission-config": "权限配置",
+  "resource-management": "接口资源管理",
+  "talent-resources": "人才库资源",
+  "report-resources": "报告资源",
+  "thinktank-resources": "智库资源",
+  "permission-config": "用户",
+  "permission-roles": "角色",
+  "permission-pages": "页面",
+  "permission-resources": "资源",
 };
 
 const breadcrumbParents: Partial<Record<PageKey, string>> = {
@@ -162,6 +182,14 @@ const breadcrumbParents: Partial<Record<PageKey, string>> = {
   "audit-content": "审核管理",
   "event-info": "埋点管理",
   "event-dashboard": "埋点管理",
+  "resource-management": "资源管理",
+  "talent-resources": "资源管理",
+  "report-resources": "资源管理",
+  "thinktank-resources": "资源管理",
+  "permission-config": "权限配置",
+  "permission-roles": "权限配置",
+  "permission-pages": "权限配置",
+  "permission-resources": "权限配置",
 };
 
 const breadcrumbParentTargets: Partial<Record<PageKey, PageKey>> = {
@@ -172,32 +200,79 @@ const breadcrumbParentTargets: Partial<Record<PageKey, PageKey>> = {
   "event-dashboard": "event-info",
 };
 
-const breadcrumbSections: Record<PageKey, "系统管理" | "权限管理"> = {
-  "report-management": "系统管理",
-  "workflow-center": "系统管理",
-  "form-center": "系统管理",
-  "audit-content": "系统管理",
-  "event-info": "系统管理",
-  "event-dashboard": "系统管理",
-  "org-management": "权限管理",
-  "user-management": "权限管理",
-  "role-management": "权限管理",
-  "page-management": "权限管理",
-  "resource-management": "权限管理",
-  "permission-config": "权限管理",
+const systemManagementPages: PageKey[] = ["report-management", "workflow-center", "form-center", "audit-content", "event-info", "event-dashboard"];
+
+const resourceViews: Partial<Record<PageKey, "api" | BusinessResourceType>> = {
+  "resource-management": "api",
+  "talent-resources": "talent",
+  "report-resources": "report",
+  "thinktank-resources": "thinktank",
 };
 
-const reportTypeOptions = ["TR报告", "战略咨询报告", "洞察分析报告", "未来产业报告"];
+type PermissionView = "users" | "roles" | "pages" | "resources";
+const permissionViews: Partial<Record<PageKey, PermissionView>> = {
+  "permission-config": "users",
+  "permission-roles": "roles",
+  "permission-pages": "pages",
+  "permission-resources": "resources",
+};
+
+const reportTypeOptions = ["研究报告", "洞察报告", "战略咨询报告"];
+const reportSources = ["用户创作", "平台制作", "外部研报"] as const;
+const reportIndustries = ["传感器", "低空经济", "合成生物", "机器人", "集成电路", "具身智能", "人工智能", "软件与信息服务", "生物医药", "数字创意", "智能网联汽车", "智能终端", "其他"];
+const reportThemes = ["新能源专题库", "数字基建专题库", "公共卫生专题库", "环境保护专题库", "人工智能专题库", "其他"];
+const reportStates = ["草稿", "已驳回", "待上架", "已上架", "已下架"] as const;
+const reportColumns = ["报告标题", "报告来源", "报告类型", "所属栏目", "署名信息", "行业分类", "发布机构", "发布时间", "主题分类", "状态", "版本", "上传时间"];
+const reportColumnMinimums = {
+  报告来源: 110, 所属栏目: 120, 署名信息: 160, 行业分类: 120, 发布机构: 144,
+  主题分类: 144, 状态: 96, 版本: 202, 上传时间: 146,
+};
+const reportLogColumns = ["报告标题", "操作类型", "版本号", "操作人", "操作时间", "结果", "原因 / 说明"];
+const reportLogActions = ["上传", "保存草稿", "编辑", "上架", "下架", "置顶", "取消置顶", "删除"];
 const statusOptions = ["启用", "禁用"];
 const roleOptions = ["普通用户", "机构用户", "政府用户"];
 const resourcePermissionOptions = ["人才库资源", "报告资源", "智库资源"];
 
-const reportRows = [
-  { 报告标题: "未来产业报告：智能制造", 报告类型: "未来产业报告", 报告来源: "国科信", 所属领域: "智能制造", 上传时间: "2026-07-08", 内容摘要: "未来产业报告内容摘要", 状态: "上架", 是否置顶: "是" },
-  { 报告标题: "TR报告：人工智能", 报告类型: "TR报告", 报告来源: "研究中心", 所属领域: "人工智能", 上传时间: "2026-07-06", 内容摘要: "TR报告内容摘要", 状态: "下架", 是否置顶: "否" },
-  { 报告标题: "战略咨询报告：新材料", 报告类型: "战略咨询报告", 报告来源: "战略咨询组", 所属领域: "新材料", 上传时间: "2026-07-01", 内容摘要: "战略咨询报告内容摘要", 状态: "上架", 是否置顶: "否" },
-  { 报告标题: "洞察分析报告：低空经济", 报告类型: "洞察分析报告", 报告来源: "洞察分析组", 所属领域: "低空经济", 上传时间: "2026-06-28", 内容摘要: "洞察分析报告内容摘要", 状态: "下架", 是否置顶: "是" },
+type ReportStatus = typeof reportStates[number];
+type ReportRow = Record<string, string> & { id: string; 状态: ReportStatus; 是否置顶: "是" | "否"; };
+type ReportLog = Record<string, string> & { id: string };
+
+const demoReportTitles = [
+  "低空产业无人机应用市场报告", "半导体产业研究报告：AI 算力芯片与先进封装", "智能终端市场趋势报告",
+  "软件与信息服务产业发展研究", "新型传感器技术路线研究", "固态电池发展方向研究报告",
+  "低空经济产业链策略研究", "人工智能技术应用洞察", "工业机器人市场研究",
+  "国内固态电池技术路线与产能分析", "数字基础设施投资洞察", "智能终端供应链研究",
+  "企业服务软件行业分析", "区域产业协作趋势说明", "智能电视发展趋势", "实体产业数字化观察",
+  "先进封装工艺与设备研究", "具身智能场景与商业模式", "新能源汽车关键部件分析", "工业园区环境治理研究",
+  "合成生物产业化路径", "生物医药创新趋势", "工业视觉传感器研究", "城市低空交通案例分析",
 ];
+
+const reportRows: ReportRow[] = demoReportTitles.map((title, index) => {
+  const source = index < 12 ? "用户创作" : reportSources[index % reportSources.length];
+  const type = reportTypeOptions[index % reportTypeOptions.length];
+  const state: ReportStatus = index < 2 ? "已上架" : reportStates[[3, 2, 2, 3, 1, 3, 4, 0][(index - 2) % 8]];
+  const timestamp = `2026-12-${String(6 - Math.floor(index / 5)).padStart(2, "0")} 10:${String(59 - index).padStart(2, "0")}`;
+  const external = source === "外部研报";
+  return {
+    id: `report-demo-${index + 1}`,
+    报告标题: title, 报告来源: source, 报告类型: type, 所属栏目: external ? "研报库" : type,
+    署名信息: external ? "机构：示例研究机构" : "作者：示例研究组",
+    公开署名: external ? "" : "示例研究组",
+    行业分类: reportIndustries[(index + 1) % reportIndustries.length],
+    发布机构: external ? "示例研究机构" : "", 发布时间: external ? timestamp.slice(0, 10) : "",
+    主题分类: index < 5 ? "" : reportThemes[index % reportThemes.length],
+    状态: state, 版本: `${state === "已上架" ? "线上 " : ""}V1.0 · ${timestamp}`,
+    上传时间: timestamp, 是否置顶: index < 2 ? "是" : "否",
+    报告摘要: "梳理行业现状、关键技术与应用场景，归纳主要研究发现及发展建议。",
+    驳回原因: state === "已驳回" ? "请补充公开署名及报告摘要后重新提交。" : "",
+  };
+});
+
+const initialReportLogs: ReportLog[] = reportRows.slice(0, 12).map((report, index) => ({
+  id: `report-log-${index + 1}`, 报告标题: report.报告标题, 操作类型: index < 2 ? "置顶" : "上传",
+  版本号: "V1.0", 操作人: "系统管理员", 操作时间: report.上传时间, 结果: "成功",
+  "原因 / 说明": index < 2 ? "报告已移至列表前列" : "已提交报告",
+}));
 
 const initialWorkflowRows = [
   { id: "workflow-report", 流程ID: "FLOW-202607-001", 流程名称: "报告审核流程", 发布时间: "2026-07-08", 发布状态: "已发布" },
@@ -565,8 +640,8 @@ const reportResourceRows = [
   { 报告类型: "未来产业报告", 报告名称: "未来产业报告：智能制造", 报告类型ID: "FI001", 所属学科: "工程技术", 领域: "智能制造" },
 ];
 
-function StatusTag({ value }: { value: string }) {
-  const tone =
+function StatusTag({ value, tone: override }: { value: string; tone?: "info" | "success" | "warning" | "danger" | "neutral" }) {
+  const tone = override ?? (
     ["未发布", "启用", "禁用", "下架", "废弃", "已注销"].includes(value)
       ? "neutral"
       : value === "待审核"
@@ -577,7 +652,7 @@ function StatusTag({ value }: { value: string }) {
         ? "danger"
         : value.includes("待")
           ? "warning"
-          : "info";
+          : "info");
   return <span className={`status-tag ${tone}`}><i />{value}</span>;
 }
 
@@ -702,7 +777,7 @@ type TableAction = {
   isDisabled: boolean;
 };
 
-function getOrderedActions(actions: ActionSource, disabledActions: string[] = []): TableAction[] {
+function getOrderedActions(actions: ActionSource, disabledActions: string[] = [], preserveOrder = false): TableAction[] {
   return actions
     .filter(Boolean)
     .map((action, index) => {
@@ -711,45 +786,143 @@ function getOrderedActions(actions: ActionSource, disabledActions: string[] = []
       const isDanger = label.includes("删除") || label.includes("注销") || label.includes("驳回") || label.includes("失败") || label.includes("禁用") || label.includes("取消展示");
       return { originalLabel, label, index, priority: actionPriorities[label] ?? 50, isDanger, isDisabled: disabledActions.includes(originalLabel) };
     })
-    .sort((a, b) => a.priority - b.priority || a.index - b.index);
+    .sort((a, b) => preserveOrder ? a.index - b.index : a.priority - b.priority || a.index - b.index);
 }
 
-function ActionLinks({ actions, disabledActions = [], actionTipOverrides = {}, onAction }: { actions: ActionSource; disabledActions?: string[]; actionTipOverrides?: Record<string, string>; onAction?: (action: string) => void }) {
-  const orderedActions = getOrderedActions(actions, disabledActions);
+function partitionTableActions(actions: TableAction[], compact = false) {
+  if (actions.length < (compact ? 2 : 5)) return { inline: actions, overflow: [] };
+  const primary = actions.find((action) => !action.isDisabled) ?? actions[0];
+  return { inline: [primary], overflow: actions.filter((action) => action !== primary) };
+}
+
+function ActionLinks({ actions, disabledActions = [], actionTipOverrides = {}, preserveOrder = false, compact = false, onAction }: { actions: ActionSource; disabledActions?: string[]; actionTipOverrides?: Record<string, string>; preserveOrder?: boolean; compact?: boolean; onAction?: (action: string) => void }) {
+  const { inline, overflow } = partitionTableActions(getOrderedActions(actions, disabledActions, preserveOrder), compact);
+  const id = useId();
+  const moreButton = useRef<HTMLButtonElement>(null);
+  const moreMenu = useRef<HTMLDivElement>(null);
+  const enterMenuOnOpen = useRef(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [actionTooltip, setActionTooltip] = useState<{ content: string; left: number; top: number } | null>(null);
+  const nativeFocusGroup = "focusGroup" in HTMLElement.prototype;
+
+  const menuButtons = () => Array.from(moreMenu.current?.querySelectorAll<HTMLButtonElement>('button:not([aria-disabled="true"])') ?? []);
+  const closeMore = (restoreFocus = false) => {
+    moreMenu.current?.hidePopover();
+    if (restoreFocus) moreButton.current?.focus({ preventScroll: true });
+  };
+
+  useEffect(() => {
+    if (!moreOpen) return;
+    const closeOnScroll = (event: Event) => {
+      if (event.target instanceof Node && moreMenu.current?.contains(event.target)) return;
+      moreMenu.current?.hidePopover();
+    };
+    window.addEventListener("scroll", closeOnScroll, true);
+    window.addEventListener("resize", closeOnScroll);
+    return () => {
+      window.removeEventListener("scroll", closeOnScroll, true);
+      window.removeEventListener("resize", closeOnScroll);
+    };
+  }, [moreOpen]);
+
+  const renderAction = ({ originalLabel, label, isDanger, isDisabled }: TableAction, inMenu = false) => {
+    const tip = actionTipOverrides[originalLabel] ?? (isDisabled && originalLabel === "报告删除" ? "已置顶的报告不能删除，请先取消置顶" : actionTips[originalLabel]);
+    const showTooltip = tip && !inMenu ? (target: HTMLElement) => {
+      const rect = target.getBoundingClientRect();
+      setActionTooltip({ content: tip, left: Math.max(8, Math.min(rect.left + rect.width / 2, window.innerWidth - 8)), top: rect.top - 8 });
+    } : undefined;
+    return (
+      <button
+        type="button"
+        role={inMenu && !nativeFocusGroup ? "menuitem" : undefined}
+        tabIndex={inMenu && !nativeFocusGroup ? -1 : undefined}
+        aria-label={originalLabel}
+        aria-disabled={isDisabled || undefined}
+        aria-description={inMenu ? tip : undefined}
+        className={`${isDanger ? "danger-action" : ""} ${tip && !inMenu ? "has-action-tip" : ""} ${isDisabled ? "disabled-action" : ""}`.trim()}
+        key={originalLabel}
+        title={tip}
+        onMouseEnter={showTooltip ? (event) => showTooltip(event.currentTarget) : undefined}
+        onMouseLeave={showTooltip ? () => setActionTooltip(null) : undefined}
+        onFocus={showTooltip ? (event) => showTooltip(event.currentTarget) : undefined}
+        onBlur={showTooltip ? () => setActionTooltip(null) : undefined}
+        onClick={(event) => {
+          event.stopPropagation();
+          setActionTooltip(null);
+          if (isDisabled) return;
+          if (inMenu) closeMore(true);
+          onAction?.(originalLabel);
+        }}
+      >
+        {label}
+      </button>
+    );
+  };
+
   return (
     <>
       <div className="inline-actions">
-        {orderedActions.map(({ originalLabel, label, isDanger, isDisabled }) => {
-          const tip = actionTipOverrides[originalLabel] ?? (isDisabled && originalLabel === "报告删除" ? "已置顶的报告不能删除，请先取消置顶" : actionTips[originalLabel]);
-          return (
-            <button
-              aria-label={originalLabel}
-              aria-disabled={isDisabled || undefined}
-              className={`${isDanger ? "danger-action" : ""} ${tip ? "has-action-tip" : ""} ${isDisabled ? "disabled-action" : ""}`.trim()}
-              key={originalLabel}
-              title={tip}
-              onMouseEnter={tip ? (event) => {
-                const rect = event.currentTarget.getBoundingClientRect();
-                setActionTooltip({ content: tip, left: Math.max(8, Math.min(rect.left + rect.width / 2, window.innerWidth - 8)), top: rect.top - 8 });
-              } : undefined}
-              onMouseLeave={tip ? () => setActionTooltip(null) : undefined}
-              onFocus={tip ? (event) => {
-                const rect = event.currentTarget.getBoundingClientRect();
-                setActionTooltip({ content: tip, left: Math.max(8, Math.min(rect.left + rect.width / 2, window.innerWidth - 8)), top: rect.top - 8 });
-              } : undefined}
-              onBlur={tip ? () => setActionTooltip(null) : undefined}
-              onClick={(event) => {
-                event.stopPropagation();
-                setActionTooltip(null);
-                if (isDisabled) return;
-                onAction?.(originalLabel);
+        {inline.map((action) => renderAction(action))}
+        {overflow.length > 0 && <>
+          <button
+            ref={moreButton}
+            id={`${id}-trigger`}
+            type="button"
+            className="table-more-trigger"
+            aria-haspopup="menu"
+            aria-expanded={moreOpen}
+            aria-controls={id}
+            {...("commandForElement" in HTMLButtonElement.prototype ? { commandFor: id, command: "toggle-popover" } : { popoverTarget: id })}
+            onClick={(event) => { event.stopPropagation(); setActionTooltip(null); enterMenuOnOpen.current = event.detail === 0; }}
+            onKeyDown={(event) => {
+              if (event.key !== "ArrowDown") return;
+              event.preventDefault();
+              if (moreOpen) menuButtons()[0]?.focus({ preventScroll: true });
+              else event.currentTarget.click();
+            }}
+          >更多</button>
+          <div
+            ref={moreMenu}
+            id={id}
+            className="table-action-popover"
+            popover="auto"
+            onToggle={(event) => {
+              const menu = event.currentTarget;
+              const open = menu.matches(":popover-open");
+              setMoreOpen(open);
+              if (!open || !moreButton.current) return;
+              if (!CSS.supports("position-area: block-end")) {
+                const anchor = moreButton.current.getBoundingClientRect();
+                const bounds = menu.getBoundingClientRect();
+                const left = Math.max(8, Math.min(anchor.right - bounds.width, window.innerWidth - bounds.width - 8));
+                const top = anchor.bottom + 4 + bounds.height <= window.innerHeight - 8
+                  ? anchor.bottom + 4 : Math.max(8, anchor.top - bounds.height - 4);
+                Object.assign(menu.style, { left: `${left}px`, top: `${top}px` });
+              }
+              if (enterMenuOnOpen.current) menuButtons()[0]?.focus({ preventScroll: true });
+            }}
+          >
+            <div
+              {...{ focusgroup: "menu nomemory" }}
+              role={nativeFocusGroup ? undefined : "menu"}
+              aria-labelledby={`${id}-trigger`}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); closeMore(true); return; }
+                if (event.key === "Tab") { closeMore(true); return; }
+                const end = event.key === "Home" || event.key === "End";
+                const arrow = event.key === "ArrowDown" || event.key === "ArrowUp";
+                if (!end && (!arrow || nativeFocusGroup)) return;
+                const buttons = menuButtons();
+                if (!buttons.length) return;
+                event.preventDefault();
+                const current = buttons.findIndex((button) => button === document.activeElement);
+                const next = end ? (event.key === "Home" ? 0 : buttons.length - 1)
+                  : (current + (event.key === "ArrowUp" ? -1 : 1) + buttons.length) % buttons.length;
+                buttons[next]?.focus({ preventScroll: true });
               }}
-            >
-              {label}
-            </button>
-          );
-        })}
+            >{overflow.map((action) => renderAction(action, true))}</div>
+          </div>
+        </>}
       </div>
       {actionTooltip && createPortal(
         <div className="action-tooltip" role="tooltip" style={{ left: actionTooltip.left, top: actionTooltip.top }}>{actionTooltip.content}</div>,
@@ -759,17 +932,23 @@ function ActionLinks({ actions, disabledActions = [], actionTipOverrides = {}, o
   );
 }
 
-function getActionItems(actionNode: ReactNode): TableAction[] {
-  if (isValidElement<{ actions: ActionSource; disabledActions?: string[] }>(actionNode) && actionNode.type === ActionLinks) {
-    return getOrderedActions(actionNode.props.actions, actionNode.props.disabledActions);
+type TableActionGroup = { items: TableAction[]; compact?: boolean };
+
+function getActionGroup(actionNode: ReactNode): TableActionGroup {
+  if (isValidElement<{ actions: ActionSource; disabledActions?: string[]; preserveOrder?: boolean; compact?: boolean }>(actionNode) && actionNode.type === ActionLinks) {
+    const { actions, disabledActions, preserveOrder, compact } = actionNode.props;
+    return { items: getOrderedActions(actions, disabledActions, preserveOrder), compact };
   }
-  return [];
+  return { items: [] };
 }
 
-function getActionColumnWidth(actionRows: TableAction[][]) {
-  return Math.max(60, ...actionRows.map((actions) => {
-    const contentWidth = actions.reduce((width, action) => width + Array.from(action.label).length * 14, 0);
-    return contentWidth + Math.max(0, actions.length - 1) * 12 + 32;
+function getActionColumnWidth(actionRows: TableActionGroup[]) {
+  return Math.max(60, ...actionRows.map(({ items, compact }) => {
+    const { inline, overflow } = partitionTableActions(items, compact);
+    const labels = inline.map((action) => action.label);
+    if (overflow.length) labels.push("更多");
+    const contentWidth = labels.reduce((width, label) => width + Array.from(label).length * 14, 0);
+    return contentWidth + Math.max(0, labels.length - 1) * 12 + 32;
   }));
 }
 
@@ -1039,12 +1218,12 @@ function getTextDisplayWidth(text: string, maximumUnits = 16) {
   return Math.ceil(Math.min(units, maximumUnits) * 14 + 32);
 }
 
-function getColumnWidth<T extends Record<string, ReactNode>>(column: string, rows: T[], showFullText = false) {
+function getColumnWidth<T extends Record<string, ReactNode>>(column: string, rows: T[], showFullText = false, minimum?: number) {
   const contentWidth = rows.reduce((longest, row) => {
     const value = getTableText(row[column]);
     return Math.max(longest, value ? getTextDisplayWidth(value, showFullText ? Number.POSITIVE_INFINITY : 16) : 0);
   }, getTextDisplayWidth(column));
-  const minimumWidth = tableColumnMinimumWidths[column] ?? tableColumnMinimumWidthByKind[getTableColumnWidthKind(column)];
+  const minimumWidth = minimum ?? tableColumnMinimumWidths[column] ?? tableColumnMinimumWidthByKind[getTableColumnWidthKind(column)];
   return Math.max(minimumWidth, contentWidth + (showFullText ? 24 : 0));
 }
 
@@ -1089,6 +1268,10 @@ function DataTable<T extends Record<string, ReactNode>>({
   selectable = false,
   batchActions,
   actionWidth,
+  initialPageSize = 10,
+  columnMinimums,
+  label,
+  emptyText,
 }: {
   columns: string[];
   rows: T[];
@@ -1100,8 +1283,12 @@ function DataTable<T extends Record<string, ReactNode>>({
   selectable?: boolean;
   batchActions?: (selectedRows: T[], clearSelection: () => void) => ReactNode;
   actionWidth?: number;
+  initialPageSize?: number;
+  columnMinimums?: Record<string, number>;
+  label?: string;
+  emptyText?: string;
 }) {
-  const [pageSize, setPageSize] = useState(10);
+  const [pageSize, setPageSize] = useState(initialPageSize);
   const [currentPage, setCurrentPage] = useState(1);
   const [selectedRows, setSelectedRows] = useState<Set<number>>(() => new Set());
   const [scrollState, setScrollState] = useState({ hasOverflow: false, showLeftShadow: false, showRightShadow: false });
@@ -1116,19 +1303,20 @@ function DataTable<T extends Record<string, ReactNode>>({
   const visibleRowIndexes = pageRows.map((_, index) => pageStart + index);
   const allVisibleRowsSelected = visibleRowIndexes.length > 0 && visibleRowIndexes.every((index) => selectedRows.has(index));
   const someVisibleRowsSelected = visibleRowIndexes.some((index) => selectedRows.has(index));
-  const columnWidths = columns.map((column) => getColumnWidth(column, rows, fullTextColumns.includes(column)));
-  const actionRows = actions ? rows.map((row) => getActionItems(actions(row))) : [];
+  const columnWidths = columns.map((column) => getColumnWidth(column, rows, fullTextColumns.includes(column), columnMinimums?.[column]));
+  const actionRows = actions ? rows.map((row) => getActionGroup(actions(row))) : [];
   const actionColumnWidth = actions ? Math.max(actionWidth ?? 0, getActionColumnWidth(actionRows)) : 0;
-  const selectedActionRows = Array.from(selectedRows, (rowIndex) => actionRows[rowIndex]).filter((actionItems): actionItems is TableAction[] => Boolean(actionItems));
+  const selectedActionRows = Array.from(selectedRows, (rowIndex) => actionRows[rowIndex]?.items).filter((actionItems): actionItems is TableAction[] => Boolean(actionItems));
   const selectedDataRows = Array.from(selectedRows, (rowIndex) => rows[rowIndex]).filter((row): row is T => Boolean(row));
   const canBatchDelete = selectedActionRows.length > 0 && selectedActionRows.every((actionItems) => actionItems.some((action) => action.label.includes("删除") && !action.isDisabled));
   const contentColumnsWidth = columnWidths.reduce((total, width) => total + width, 0);
   const fixedColumnsWidth = (selectable ? 52 : 0) + actionColumnWidth;
   const tableMinWidth = fixedColumnsWidth + contentColumnsWidth;
-  const renderedTableWidth = actions ? Math.max(tableMinWidth, tableViewportWidth) : tableMinWidth;
-  const contentFillWidth = actions ? Math.max(0, renderedTableWidth - tableMinWidth) : 0;
+  const fillTable = Boolean(actions || label);
+  const renderedTableWidth = fillTable ? Math.max(tableMinWidth, tableViewportWidth) : tableMinWidth;
+  const contentFillWidth = fillTable ? Math.max(0, renderedTableWidth - tableMinWidth) : 0;
   const tableWidth = `${renderedTableWidth}px`;
-  const renderedColumnWidths = actions
+  const renderedColumnWidths = fillTable
     ? columnWidths.map((width) => width + contentFillWidth * (width / contentColumnsWidth))
     : columnWidths;
 
@@ -1213,6 +1401,9 @@ function DataTable<T extends Record<string, ReactNode>>({
       <div
         className={`table-wrap ${actions ? "has-actions" : ""} ${scrollState.hasOverflow ? "is-scrollable" : ""} ${scrollState.showLeftShadow ? "has-left-shadow" : ""} ${scrollState.showRightShadow ? "has-right-shadow" : ""}`}
         ref={tableWrapRef}
+        role={label ? "region" : undefined}
+        aria-label={label}
+        tabIndex={label ? 0 : undefined}
         onScroll={updateScrollState}
       >
         <table style={{ width: tableWidth, minWidth: `${tableMinWidth}px` }}>
@@ -1226,11 +1417,14 @@ function DataTable<T extends Record<string, ReactNode>>({
               {selectable && <th className="table-select-cell table-sticky-left">
                 <input ref={selectAllRef} type="checkbox" aria-label="选择当前页全部数据" checked={allVisibleRowsSelected} onChange={toggleVisibleRows} />
               </th>}
-              {columns.map((column) => <th key={column}>{column}</th>)}
+              {columns.map((column) => <th key={column} scope="col">{column}</th>)}
               {actions && <th className="table-action-cell table-sticky-right">操作</th>}
             </tr>
           </thead>
           <tbody>
+            {pageRows.length === 0 && emptyText && (
+              <tr><td className="table-empty-cell" colSpan={columns.length + Number(selectable) + Number(Boolean(actions))}>{emptyText}</td></tr>
+            )}
             {pageRows.map((row, pageIndex) => {
               const rowIndex = pageStart + pageIndex;
               const key = rowKey?.(row, rowIndex) ?? rowIndex;
@@ -1275,98 +1469,180 @@ function DataTable<T extends Record<string, ReactNode>>({
   );
 }
 
+const initialReportFilters = { title: "", source: "", type: "", industry: "", theme: "", status: "" };
+const initialReportLogFilters = { title: "", action: "", start: "", end: "" };
+const reportStatusTones = {
+  草稿: "neutral", 已驳回: "danger", 待上架: "warning", 已上架: "success", 已下架: "danger",
+} as const;
+
+function ReportFilterSelect({ label, options, value, onChange }: { label: string; options: readonly string[]; value: string; onChange: (value: string) => void }) {
+  return <FormSelect ariaLabel={label} placeholder={`请选择${label}`} options={["全部", ...options]} value={value} onChange={(selection) => onChange(selection === "全部" ? "" : selection)} />;
+}
+
 function ReportManagement({ openModal, notify }: { openModal: OpenModal; notify: Notify }) {
   const [reports, setReports] = useState(reportRows);
+  const [logs, setLogs] = useState(initialReportLogs);
+  const [viewingLogs, setViewingLogs] = useState(false);
+  const [draft, setDraft] = useState(initialReportFilters);
+  const [filters, setFilters] = useState(initialReportFilters);
+  const [logDraft, setLogDraft] = useState(initialReportLogFilters);
+  const [logFilters, setLogFilters] = useState(initialReportLogFilters);
+  const [tableRevision, setTableRevision] = useState(0);
 
-  const sortedReports = useMemo(() => reports
-    .map((report, index) => ({ report, index }))
-    .sort((a, b) => Number(b.report.是否置顶 === "是") - Number(a.report.是否置顶 === "是") || a.index - b.index)
-    .map(({ report }) => report), [reports]);
+  const editFilter = (key: keyof typeof initialReportFilters, value: string) => setDraft((current) => ({ ...current, [key]: value }));
+  const editLogFilter = (key: keyof typeof initialReportLogFilters, value: string) => setLogDraft((current) => ({ ...current, [key]: value }));
+  const matchesTitle = (title: string, keyword: string) => title.toLowerCase().includes(keyword.trim().toLowerCase());
+  const displayedReports = reports.filter((report) => matchesTitle(report.报告标题, filters.title)
+    && (!filters.source || report.报告来源 === filters.source)
+    && (!filters.type || report.报告类型 === filters.type)
+    && (!filters.industry || report.行业分类 === filters.industry)
+    && (!filters.theme || report.主题分类 === filters.theme)
+    && (!filters.status || report.状态 === filters.status))
+    .sort((a, b) => Number(b.是否置顶 === "是") - Number(a.是否置顶 === "是") || (a.是否置顶 === "是" ? 0 : b.上传时间.localeCompare(a.上传时间)));
+  const displayedLogs = logs.filter((log) => matchesTitle(log.报告标题, logFilters.title)
+    && (!logFilters.action || log.操作类型 === logFilters.action)
+    && (!logFilters.start || log.操作时间.slice(0, 10) >= logFilters.start)
+    && (!logFilters.end || log.操作时间.slice(0, 10) <= logFilters.end));
 
-  const updateReport = (title: string, patch: Partial<(typeof reportRows)[number]>) => {
-    setReports((list) => list.map((report) => (report.报告标题 === title ? { ...report, ...patch } : report)));
+  const timestamp = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 16).replace("T", " ");
+  const appendLog = (report: ReportRow, action: string, message: string) => {
+    const entry: ReportLog = {
+      id: crypto.randomUUID(), 报告标题: report.报告标题, 操作类型: action,
+      版本号: report.版本.match(/V[\d.]+/)?.[0] ?? "V1.0", 操作人: "系统管理员",
+      操作时间: timestamp(), 结果: "成功", "原因 / 说明": message,
+    };
+    setLogs((current) => [entry, ...current]);
+  };
+  const updateReport = (id: string, update: (report: ReportRow) => ReportRow, moveToFront = false) => {
+    setReports((current) => {
+      if (!moveToFront) return current.map((row) => row.id === id ? update(row) : row);
+      const report = current.find((row) => row.id === id);
+      return report ? [update(report), ...current.filter((row) => row.id !== id)] : current;
+    });
+  };
+  const saveReport = (values: ModalPayload, previous?: ReportRow) => {
+    const date = timestamp();
+    const state: ReportStatus = values.状态 === "草稿" ? "草稿" : "待上架";
+    const report: ReportRow = {
+      ...previous, ...values,
+      id: previous?.id ?? crypto.randomUUID(),
+      状态: state,
+      是否置顶: "否",
+      署名信息: values.发布机构 ? `机构：${values.发布机构}` : `作者：${values.公开署名 || "—"}`,
+      版本: `V1.0 · ${date}`,
+      上传时间: previous?.上传时间 ?? date,
+    };
+    if (previous) updateReport(previous.id, () => report);
+    else setReports((current) => [report, ...current]);
+    appendLog(report, state === "草稿" ? "保存草稿" : previous ? "编辑" : "上传", state === "草稿" ? "已保存草稿" : "已提交报告");
+  };
+  const runAction = (report: ReportRow, action: string) => {
+    switch (action) {
+      case "查看":
+        openModal("report", { mode: "detail", payload: report });
+        break;
+      case "查看原因":
+        openModal("report-reason", { mode: "detail", payload: report });
+        break;
+      case "编辑":
+        openModal("report", { mode: "edit", payload: report, onSave: (values) => saveReport(values, report) });
+        break;
+      case "上架":
+      case "下架": {
+        const version = report.版本.replace(/^线上 /, "");
+        const onShelf = action === "上架";
+        updateReport(report.id, (row) => ({ ...row, 状态: onShelf ? "已上架" : "已下架", 版本: onShelf ? `线上 ${version}` : version, 是否置顶: onShelf ? row.是否置顶 : "否" }));
+        appendLog(report, action, `报告已${action}`);
+        notify(`${action}成功`);
+        break;
+      }
+      case "置顶":
+      case "取消置顶":
+        updateReport(report.id, (row) => ({ ...row, 是否置顶: action === "置顶" ? "是" : "否" }), action === "置顶");
+        appendLog(report, action, action === "置顶" ? "报告已移至列表前列" : "已取消置顶");
+        notify(action === "置顶" ? "置顶成功，已移至列表顶部" : "取消置顶成功");
+        break;
+      case "报告删除":
+        openModal("delete", {
+          payload: { message: `确认删除「${report.报告标题}」？` },
+          onConfirm: () => {
+            setReports((current) => current.filter((row) => row.id !== report.id));
+            appendLog(report, "删除", "已删除报告");
+          },
+        });
+        break;
+    }
+  };
+  const reportActions = (report: ReportRow) => {
+    if (report.状态 === "已上架") return ["查看", report.是否置顶 === "是" ? "取消置顶" : "置顶", "下架"];
+    if (report.状态 === "待上架") return ["查看", "上架"];
+    if (report.状态 === "已驳回") return ["查看", "查看原因"];
+    if (report.状态 === "草稿") return ["查看", "编辑", "报告删除"];
+    return ["查看", "报告删除"];
   };
 
+  if (viewingLogs) {
+    return (
+      <section className="card page-card report-management-page" aria-label="报告操作记录">
+        <div className="report-log-return"><Button variant="text" icon={ChevronLeft} onClick={() => setViewingLogs(false)}>返回</Button></div>
+        <form className="report-filters" aria-label="筛选操作记录" onSubmit={(event) => { event.preventDefault(); setLogFilters(logDraft); setTableRevision((value) => value + 1); }}>
+          <div className="report-filters-grid report-log-filters-grid">
+            <input className="filter-control" aria-label="报告标题" placeholder="请输入报告标题" value={logDraft.title} onChange={(event) => editLogFilter("title", event.target.value)} />
+            <ReportFilterSelect label="操作类型" options={reportLogActions} value={logDraft.action} onChange={(value) => editLogFilter("action", value)} />
+            <div className="report-log-date-range">
+              <input className="filter-control" type="date" aria-label="开始日期" value={logDraft.start} max={logDraft.end || undefined} onChange={(event) => editLogFilter("start", event.target.value)} />
+              <span aria-hidden="true">至</span>
+              <input className="filter-control" type="date" aria-label="结束日期" value={logDraft.end} min={logDraft.start || undefined} onChange={(event) => editLogFilter("end", event.target.value)} />
+            </div>
+          </div>
+          <div className="report-filter-actions">
+            <Button type="submit" variant="primary">查询</Button>
+            <Button onClick={() => { setLogDraft(initialReportLogFilters); setLogFilters(initialReportLogFilters); setTableRevision((value) => value + 1); }}>重置</Button>
+          </div>
+        </form>
+        <DataTable key={`logs-${tableRevision}`} label="操作记录表格" columns={reportLogColumns} rows={displayedLogs.map((row) => ({ ...row, 结果: <StatusTag value={row.结果} /> }))} rowKey={(row) => row.id} initialPageSize={20} emptyText="暂无操作记录" />
+      </section>
+    );
+  }
+
   return (
-    <section className="card page-card">
-      <div className="filters">
-        <FilterSelect label="报告类型" options={["全部", ...reportTypeOptions]} />
-        <FilterSelect label="所属领域" options={["全部", "人工智能", "智能制造", "新材料", "低空经济"]} />
-        <FilterInput label="报告来源" placeholder="请输入" searchable />
-      </div>
-      <div className="table-toolbar">
-        <div>
-          <Button
-            variant="primary"
-            icon={Upload}
-            onClick={() => openModal("report", {
-              mode: "create",
-              onSave: (values) => setReports((list) => [
-                ...list,
-                {
-                  报告标题: values.报告标题,
-                  报告类型: values.报告类型,
-                  报告来源: values.报告来源,
-                  所属领域: values.所属领域,
-                  上传时间: values.上传时间,
-                  内容摘要: values.内容摘要,
-                  状态: "上架",
-                  是否置顶: "否",
-                },
-              ]),
-            })}
-          >报告上传</Button>
+    <section className="card page-card report-management-page" aria-label="报告管理">
+      <form className="report-filters" aria-label="筛选报告" onSubmit={(event) => { event.preventDefault(); setFilters(draft); setTableRevision((value) => value + 1); }}>
+        <div className="report-filters-grid">
+          <input className="filter-control" aria-label="报告标题" placeholder="请输入报告标题" value={draft.title} onChange={(event) => editFilter("title", event.target.value)} />
+          <ReportFilterSelect label="报告来源" options={reportSources} value={draft.source} onChange={(value) => editFilter("source", value)} />
+          <ReportFilterSelect label="报告类型" options={reportTypeOptions} value={draft.type} onChange={(value) => editFilter("type", value)} />
+          <ReportFilterSelect label="行业分类" options={reportIndustries} value={draft.industry} onChange={(value) => editFilter("industry", value)} />
+          <ReportFilterSelect label="主题分类" options={reportThemes} value={draft.theme} onChange={(value) => editFilter("theme", value)} />
+          <ReportFilterSelect label="状态" options={reportStates} value={draft.status} onChange={(value) => editFilter("status", value)} />
         </div>
+        <div className="report-filter-actions">
+          <Button type="submit" variant="primary">查询</Button>
+          <Button onClick={() => { setDraft(initialReportFilters); setFilters(initialReportFilters); setTableRevision((value) => value + 1); }}>重置</Button>
+        </div>
+      </form>
+      <div className="report-toolbar">
+        <Button variant="primary" icon={Upload} onClick={() => openModal("report", { onSave: saveReport })}>报告上传</Button>
+        <Button onClick={() => setViewingLogs(true)}>查看操作记录</Button>
       </div>
       <DataTable
-        columns={["报告标题", "报告类型", "报告来源", "所属领域", "上传时间", "内容摘要", "状态", "是否置顶"]}
-        rows={sortedReports.map((row) => ({ ...row, 原始状态: row.状态, 状态: <StatusTag value={row.状态} />, 是否置顶: <PinState pinned={row.是否置顶 === "是"} />, 原始置顶状态: row.是否置顶 }))}
-        selectable
-        rowKey={(row) => String(row.报告标题)}
-        actions={(row) => (
-          <ActionLinks
-            actions={[
-              row.原始状态 === "下架" ? "报告上架" : "报告下架",
-              "信息修改",
-              (row.原始状态 === "下架" || row.原始置顶状态 === "是") && "报告删除",
-              row.原始置顶状态 === "是" ? "取消置顶" : "置顶",
-            ]}
-            disabledActions={row.原始置顶状态 === "是" ? ["报告删除"] : []}
-            onAction={(action) => {
-              const title = String(row.报告标题);
-              const report = reports.find((item) => item.报告标题 === title);
-              if (!report) return;
-              if (action === "报告上架" || action === "报告下架") {
-                updateReport(title, { 状态: action === "报告上架" ? "上架" : "下架" });
-                notify(action === "报告上架" ? "上架成功" : "下架成功");
-              }
-              if (action === "置顶" || action === "取消置顶") {
-                if (action === "置顶") {
-                  setReports((list) => {
-                    const target = list.find((item) => item.报告标题 === title);
-                    return target ? [{ ...target, 是否置顶: "是" }, ...list.filter((item) => item.报告标题 !== title)] : list;
-                  });
-                } else {
-                  updateReport(title, { 是否置顶: "否" });
-                }
-                notify(action === "置顶" ? "置顶成功，已移至列表顶部" : "取消置顶成功");
-              }
-              if (action === "信息修改") {
-                openModal("report", {
-                  mode: "edit",
-                  payload: report,
-                  onSave: (values) => updateReport(title, values),
-                });
-              }
-              if (action === "报告删除") {
-                openModal("delete", {
-                  payload: { message: `确认删除${title}？` },
-                  onConfirm: () => setReports((list) => list.filter((item) => item.报告标题 !== title)),
-                });
-              }
-            }}
-          />
-        )}
+        key={`reports-${tableRevision}`}
+        label="报告列表"
+        columns={reportColumns}
+        initialPageSize={20}
+        columnMinimums={reportColumnMinimums}
+        fullTextColumns={["版本"]}
+        emptyText="暂无符合条件的报告"
+        rows={displayedReports.map((report) => ({
+          ...Object.fromEntries(reportColumns.map((column) => [column, report[column] || "—"])),
+          id: report.id,
+          状态: <StatusTag value={report.状态} tone={reportStatusTones[report.状态]} />,
+        }))}
+        rowKey={(row) => row.id}
+        actions={(row) => {
+          const report = displayedReports.find((item) => item.id === row.id)!;
+          return <ActionLinks actions={reportActions(report)} preserveOrder onAction={(action) => runAction(report, action)} />;
+        }}
       />
     </section>
   );
@@ -2876,7 +3152,7 @@ function PageManagement({ openModal, notify }: { openModal: OpenModal; notify: N
   const [tooltip, setTooltip] = useState<{ content: string; left: number; top: number } | null>(null);
   const tableWrapRef = useRef<HTMLDivElement>(null);
   const visibleRows = useMemo(() => getVisiblePageMenuRows(pages, expandedIds), [pages, expandedIds]);
-  const pageActionColumnWidth = getActionColumnWidth([getOrderedActions(["新建子页面", "修改页面属性", "删除"])]);
+  const pageActionColumnWidth = getActionColumnWidth([{ items: getOrderedActions(["新建子页面", "修改页面属性", "删除"]) }]);
 
   const updateScrollState = useCallback(() => {
     const tableWrap = tableWrapRef.current;
@@ -2963,15 +3239,12 @@ function PageManagement({ openModal, notify }: { openModal: OpenModal; notify: N
   );
 }
 
-function ResourceManagement({ openModal, notify }: { openModal: OpenModal; notify: Notify }) {
-  const [tab, setTab] = useState<"api" | "business">("api");
+function ResourceManagement({ view, openModal, notify }: { view: "api" | BusinessResourceType; openModal: OpenModal; notify: Notify }) {
   return (
     <section className="card page-card resource-management-page">
-      <div className="resource-tabs resource-primary-tabs" aria-label="资源管理类型">
-        <button className={tab === "api" ? "active" : ""} onClick={() => setTab("api")}>接口资源管理</button>
-        <button className={tab === "business" ? "active" : ""} onClick={() => setTab("business")}>业务资源管理</button>
-      </div>
-      {tab === "api" ? <ApiResources openModal={openModal} notify={notify} /> : <BusinessResources openModal={openModal} notify={notify} />}
+      {view === "api"
+        ? <ApiResources openModal={openModal} notify={notify} />
+        : <BusinessResourceWorkspace type={view} openModal={openModal} notify={notify} key={view} />}
     </section>
   );
 }
@@ -3159,18 +3432,6 @@ function ApiLogList() {
   );
 }
 
-function BusinessResources({ openModal, notify }: { openModal: OpenModal; notify: Notify }) {
-  const [tab, setTab] = useState<BusinessResourceType>("talent");
-  return (
-    <div className="business-resource-workspace">
-      <div className="resource-subtabs" aria-label="业务资源类型">
-        {(Object.keys(businessResourceConfigs) as BusinessResourceType[]).map((type) => <button className={tab === type ? "active" : ""} onClick={() => setTab(type)} key={type}>{businessResourceConfigs[type].tab}</button>)}
-      </div>
-      <BusinessResourceWorkspace type={tab} openModal={openModal} notify={notify} key={tab} />
-    </div>
-  );
-}
-
 function DirectoryEditorModal({ mode, initialValue, close, save }: { mode: "create" | "edit"; initialValue: string; close: () => void; save: (value: string) => void }) {
   const [value, setValue] = useState(initialValue);
   const canSubmit = value.trim().length > 0;
@@ -3325,20 +3586,20 @@ function ResourcePermissionTree({ selected, onChange }: { selected: string[]; on
   return <div className="resource-permission-tree"><div className="resource-permission-head"><span>资源范围</span><span>可见</span><span>可维护</span></div>{resourcePermissionGroups.map((group) => <section key={group.label}><h4>{group.label}</h4>{group.items.map((item) => <div className="resource-permission-row" key={item}><span><FolderOpen size={15} />{item}</span>{["view", "edit"].map((permission) => { const key = `${group.label}/${item}/${permission}`; return <label key={key}><input className="gkx-checkbox" type="checkbox" aria-label={`${item}${permission === "view" ? "可见" : "可维护"}`} checked={selected.includes(key)} onChange={(event) => toggle(key, event.target.checked)} /></label>; })}</div>)}</section>)}</div>;
 }
 
-function PermissionConfig({ notify }: { notify: Notify }) {
-  const [tab, setTab] = useState<"users" | "roles">("users");
+function PermissionConfig({ view, go, notify }: { view: PermissionView; go: (page: PageKey) => void; notify: Notify }) {
+  const tab = view === "users" ? "users" : "roles";
   const [userKeyword, setUserKeyword] = useState("");
   const [userRoleMap, setUserRoleMap] = useState<Record<string, string[]>>({ U20260001: ["普通用户"], U20260002: ["机构用户", "政府用户"] });
   const [transferUser, setTransferUser] = useState<(typeof userRows)[number] | null>(null);
   const roles = ["系统管理员", ...roleOptions];
   const [activeRole, setActiveRole] = useState("系统管理员");
-  const [permissionTab, setPermissionTab] = useState<"pages" | "resources">("pages");
+  const permissionTab = view === "resources" ? "resources" : "pages";
   const [pagePermissions, setPagePermissions] = useState<Record<string, string[]>>({ 系统管理员: pagePermissionGroups.flatMap((group) => group.items.map((item) => item.key)), 普通用户: ["report", "event-dashboard"], 机构用户: ["report", "workflow", "form", "event-info"], 政府用户: ["report", "event-dashboard"] });
   const [resourcePermissions, setResourcePermissions] = useState<Record<string, string[]>>({ 系统管理员: resourcePermissionGroups.flatMap((group) => group.items.flatMap((item) => [`${group.label}/${item}/view`, `${group.label}/${item}/edit`])), 普通用户: ["报告资源/TR报告/view"], 机构用户: ["人才库资源/人工智能人才库/view", "报告资源/TR报告/view"], 政府用户: ["智库资源/科技政策智库/view"] });
   const filteredUsers = userRows.filter((user) => user.用户姓名.includes(userKeyword.trim()));
   return (
     <section className="card permission-page permission-config-page">
-      <div className="resource-tabs permission-primary-tabs" aria-label="权限配置类型"><button className={tab === "users" ? "active" : ""} onClick={() => setTab("users")}>用户分配</button><button className={tab === "roles" ? "active" : ""} onClick={() => setTab("roles")}>角色权限</button></div>
+      <div className="resource-tabs permission-primary-tabs" aria-label="权限配置类型"><button className={tab === "users" ? "active" : ""} onClick={() => go("permission-config")}>用户分配</button><button className={tab === "roles" ? "active" : ""} onClick={() => go("permission-roles")}>角色权限</button></div>
       {tab === "users" ? (
         <div className="permission-user-list">
           <div className="filters permission-user-filters"><FilterInput label="用户检索" placeholder="请输入" searchable value={userKeyword} onChange={setUserKeyword} /></div>
@@ -3349,7 +3610,7 @@ function PermissionConfig({ notify }: { notify: Notify }) {
           <aside className="role-selector"><h3>角色列表</h3>{roles.map((role) => <button type="button" className={activeRole === role ? "active" : ""} onClick={() => setActiveRole(role)} key={role}><ShieldCheck size={16} /><span><b>{role}</b><small>{role === "系统管理员" ? "全部系统权限" : "自定义权限"}</small></span><ChevronRight size={15} /></button>)}</aside>
           <section className="permission-workspace">
             <div className="permission-workspace-header"><div><h3>{activeRole}</h3><p>配置该角色可访问的页面与业务资源范围</p></div><Button variant="primary" icon={Save} onClick={() => notify("权限配置保存成功")}>保存配置</Button></div>
-            <div className="resource-subtabs permission-workspace-tabs"><button className={permissionTab === "pages" ? "active" : ""} onClick={() => setPermissionTab("pages")}>页面权限</button><button className={permissionTab === "resources" ? "active" : ""} onClick={() => setPermissionTab("resources")}>资源权限</button></div>
+            <div className="resource-subtabs permission-workspace-tabs"><button className={permissionTab === "pages" ? "active" : ""} onClick={() => go("permission-pages")}>页面权限</button><button className={permissionTab === "resources" ? "active" : ""} onClick={() => go("permission-resources")}>资源权限</button></div>
             {permissionTab === "pages" ? <><div className="permission-note"><ShieldCheck size={16} /><span>若页面管理中页面已禁用，则优先覆盖此处配置。</span></div><PagePermissionTree selected={pagePermissions[activeRole] ?? []} onChange={(next) => setPagePermissions((current) => ({ ...current, [activeRole]: next }))} /></> : <ResourcePermissionTree selected={resourcePermissions[activeRole] ?? []} onChange={(next) => setResourcePermissions((current) => ({ ...current, [activeRole]: next }))} />}
           </section>
         </div>
@@ -3359,7 +3620,17 @@ function PermissionConfig({ notify }: { notify: Notify }) {
   );
 }
 
-const reportFormFields = ["报告标题", "报告类型", "报告来源", "所属领域", "上传时间", "内容摘要"] as const;
+const reportFormFields = [
+  "报告标题", "报告类型", "报告来源", "行业分类", "主题分类", "公开署名", "报告摘要",
+  "发布机构", "发布时间", "授权方式", "授权有效期", "授权附件", "公开范围", "公开版本确认",
+  "显示平台认证身份", "允许下载", "加入知识库", "加入模板库", "原版PDF预览", "评分反馈",
+  "数字（除时间）", "手机号", "关键词", "自定义脱敏关键词", "关联项目", "成果数据",
+] as const;
+
+const reportSourceLabels: Record<string, string> = { 用户创作: "用户创作报告", 平台制作: "平台创作报告", 外部研报: "外部机构研报" };
+const reportPublicScopes = ["全平台公开", "机构用户可见"];
+const reportExternalPermissions = ["原版PDF预览", "允许下载", "评分反馈", "加入知识库", "加入模板库"];
+const reportPlatformPermissions = ["允许下载", "加入知识库", "加入模板库"];
 const trackingFormFields = ["事件ID", "所属功能模块", "埋点标签", "埋点路径", "触发机制"] as const;
 const userFormFields = ["姓名", "手机号", "邮箱", "所属组织"] as const;
 const roleFormFields = ["角色名称", "角色描述", "状态"] as const;
@@ -3389,10 +3660,19 @@ function getModalSuccessMessage(type: ModalType, mode: ModalMode) {
 }
 
 function Modal({ type, mode = "create", payload = {}, onConfirm, onSave, close, notify }: { type: ModalType; mode?: ModalMode; payload?: ModalPayload; onConfirm?: () => void; onSave?: ModalSave; close: () => void; notify: Notify }) {
+  const reportDialog = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (type !== "report" && type !== "report-reason") return;
+    const trigger = document.activeElement;
+    reportDialog.current?.querySelector<HTMLButtonElement>(".modal-header button")?.focus();
+    return () => {
+      if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({ preventScroll: true });
+    };
+  }, [type, mode]);
   if (!type) return null;
   const handleSave: ModalSave = (values) => {
     onSave?.(values);
-    const message = getModalSuccessMessage(type, mode);
+    const message = type === "report" && values.状态 === "草稿" ? "草稿已保存" : getModalSuccessMessage(type, mode);
     if (message) notify(message);
   };
   if (type === "delete") return (
@@ -3411,8 +3691,26 @@ function Modal({ type, mode = "create", payload = {}, onConfirm, onSave, close, 
   );
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div className="modal form-modal">
-        {type === "report" && <ReportModal close={close} mode={mode} payload={payload} onSave={handleSave} />}
+      <div
+        ref={reportDialog}
+        className={`modal form-modal${type === "report" && mode === "detail" ? " report-detail-modal" : ""}`}
+        role={type === "report" || type === "report-reason" ? "dialog" : undefined}
+        aria-modal={type === "report" || type === "report-reason" ? true : undefined}
+        aria-label={type === "report-reason" ? "查看原因" : type === "report" ? reportModalTitle(mode) : undefined}
+        onKeyDown={type === "report" || type === "report-reason" ? (event) => {
+          if (event.key === "Escape" && !event.defaultPrevented) close();
+        } : undefined}
+      >
+        {type === "report" && (mode === "detail"
+          ? <ReportDetails close={close} payload={payload} />
+          : <ReportModal close={close} mode={mode} payload={payload} onSave={handleSave} />)}
+        {type === "report-reason" && <>
+          <ModalHeader title="查看原因" close={close} />
+          <div className="modal-form">
+            <div className="modal-form-body"><p>{payload.驳回原因 || "暂无原因说明"}</p></div>
+            <div className="modal-footer"><Button onClick={close}>关闭</Button></div>
+          </div>
+        </>}
         {type === "tracking" && mode === "batch" && <TrackingBatchModal close={close} onSuccess={() => notify(getModalSuccessMessage(type, mode))} />}
         {type === "tracking" && mode !== "batch" && <TrackingModal close={close} mode={mode} payload={payload} onSave={handleSave} />}
         {type === "user" && <UserModal close={close} mode={mode} payload={payload} onSave={handleSave} />}
@@ -3423,30 +3721,160 @@ function Modal({ type, mode = "create", payload = {}, onConfirm, onSave, close, 
   );
 }
 
-function ReportModal({ close, mode, payload, onSave }: { close: () => void; mode: ModalMode; payload: ModalPayload; onSave?: ModalSave }) {
+function reportModalTitle(mode: ModalMode) {
+  return mode === "detail" ? "报告详情" : mode === "edit" ? "信息修改" : "报告上传";
+}
+
+function ReportChecks({ label, options, values, setValue }: { label: string; options: string[]; values: ModalPayload; setValue: (key: string, value: string) => void }) {
+  return (
+    <fieldset className="report-fieldset">
+      <legend>{label}</legend>
+      <div className="report-check-options">
+        {options.map((option) => <label key={option}><input type="checkbox" checked={values[option] === "是"} onChange={(event) => setValue(option, event.target.checked ? "是" : "")} />{option}</label>)}
+      </div>
+    </fieldset>
+  );
+}
+
+function ReportModal({ close, mode, payload, onSave }: { close: () => void; mode: ModalMode; payload: ModalPayload; onSave: ModalSave }) {
   const { values, setValue } = useModalValues(payload, reportFormFields);
   const [fileName, setFileName] = useState("");
+  const [authorizationFile, setAuthorizationFile] = useState("");
   const isEdit = mode === "edit";
-  const canSubmit = ["报告标题", "报告类型", "报告来源", "所属领域", "上传时间"].every((field) => values[field]?.trim()) && (isEdit || fileName.length > 0);
+  const source = values.报告来源 || "平台制作";
+  const external = source === "外部研报";
+  const reportType = values.报告类型 || reportTypeOptions[0];
+  const existingFile = isEdit ? payload.报告成稿 || `${payload.报告标题}.pdf` : "";
+  const publicScope = values.公开范围 || reportPublicScopes[0];
+  const canSaveDraft = Boolean(fileName || existingFile);
+  const canSubmit = canSaveDraft && [values.报告标题, values.行业分类, values.报告摘要].every((value) => value.trim())
+    && (external ? Boolean(values.发布机构.trim() && values.发布时间) : Boolean(values.公开署名.trim() && values.公开版本确认 === "是"));
+
+  const save = (state: ReportStatus) => {
+    onSave({
+      ...values, 报告标题: values.报告标题.trim() || (fileName || existingFile).replace(/\.pdf$/i, ""),
+      报告来源: source, 报告类型: reportType, 所属栏目: external ? "研报库" : reportType,
+      报告成稿: fileName || existingFile, 公开范围: external ? "" : publicScope,
+      授权附件: external ? authorizationFile || values.授权附件 : "",
+      授权方式: external ? values.授权方式 || "授权采用" : "",
+      发布机构: external ? values.发布机构 : "", 发布时间: external ? values.发布时间 : "", 状态: state,
+    });
+    close();
+  };
+
   return (
     <>
-      <ModalHeader title="报告上传/信息修改" close={close} />
-      <form className="modal-form" onSubmit={(e) => { e.preventDefault(); if (!canSubmit) return; onSave?.(values); close(); }}>
-        <div className="modal-form-body">
-          <FormField label="PDF格式文件" required={!isEdit}><FileUploadField onFileChange={setFileName} /></FormField>
+      <ModalHeader title={reportModalTitle(mode)} close={close} />
+      <form className="modal-form report-upload-form" onSubmit={(event) => { event.preventDefault(); if (canSubmit) save("待上架"); }}>
+        <div className="modal-form-body report-form-fields">
+          <fieldset className="report-source-switch" aria-label="报告来源">
+            {(isEdit && payload.报告来源 === "用户创作" ? ["用户创作", "平台制作", "外部研报"] : ["平台制作", "外部研报"]).map((option) => (
+              <label key={option}>
+                <input type="radio" name="report-upload-source" checked={source === option} onChange={() => setValue("报告来源", option)} />
+                <span>{reportSourceLabels[option]}</span>
+              </label>
+            ))}
+          </fieldset>
+          <FormField label="报告成稿" required={!isEdit}>
+            <FileUploadField dropzone hint="仅支持 PDF；保存草稿也需上传成稿，换稿请在编辑中重新上传" onFileChange={setFileName} />
+          </FormField>
+          {existingFile && !fileName && <p className="report-field-note">当前成稿：{existingFile}</p>}
+          <div className="report-readonly-field"><span>内容标签</span><p>上传报告成稿后由系统提取</p></div>
           <div className="form-row">
-            <FormField label="报告标题" required><input value={values.报告标题} onChange={(event) => setValue("报告标题", event.target.value)} /></FormField>
-            <FormField label="报告类型" required><FormSelect options={reportTypeOptions} value={values.报告类型} onChange={(value) => setValue("报告类型", value)} /></FormField>
+            <FormField label="报告标题" required><input placeholder="系统从成稿解析，可修改" maxLength={256} value={values.报告标题} onChange={(event) => setValue("报告标题", event.target.value)} /></FormField>
+            <FormField label="报告类型" required><FormSelect options={reportTypeOptions} value={reportType} onChange={(value) => setValue("报告类型", value)} /></FormField>
           </div>
           <div className="form-row">
-            <FormField label="报告来源" required><input value={values.报告来源} onChange={(event) => setValue("报告来源", event.target.value)} /></FormField>
-            <FormField label="所属领域" required><FormSelect options={["人工智能", "智能制造", "新材料", "低空经济"]} value={values.所属领域} onChange={(value) => setValue("所属领域", value)} /></FormField>
+            <FormField label="行业分类" required><FormSelect options={reportIndustries} placeholder="AI 推荐，请确认或选择" value={values.行业分类} onChange={(value) => setValue("行业分类", value)} /></FormField>
+            <div className="report-readonly-field"><span>所属栏目</span><p>{external ? "研报库（系统确定）" : reportType}</p></div>
           </div>
-          <FormField label="上传时间" required><DateField value={values.上传时间} onChange={(value) => setValue("上传时间", value)} /></FormField>
-          <FormField label="内容摘要"><textarea value={values.内容摘要} onChange={(event) => setValue("内容摘要", event.target.value)} /></FormField>
+          <div className="form-row">
+            <FormField label="主题分类"><FormSelect options={reportThemes} placeholder="请选择主题分类" value={values.主题分类} onChange={(value) => setValue("主题分类", value)} /></FormField>
+            <FormField label={external ? "发布机构" : "公开署名"} required>
+              <input placeholder={external ? "请输入发布机构" : "填写原作者或机构署名"} maxLength={128} value={values[external ? "发布机构" : "公开署名"]} onChange={(event) => setValue(external ? "发布机构" : "公开署名", event.target.value)} />
+            </FormField>
+          </div>
+          {external ? (
+            <>
+              <div className="form-row">
+                <FormField label="发布时间" required><DateField value={values.发布时间} onChange={(value) => setValue("发布时间", value)} /></FormField>
+                <FormField label="授权方式"><FormSelect options={["授权采用"]} value={values.授权方式 || "授权采用"} onChange={(value) => setValue("授权方式", value)} /></FormField>
+              </div>
+              <div className="form-row">
+                <FormField label="授权有效期"><DateField value={values.授权有效期} onChange={(value) => setValue("授权有效期", value)} /></FormField>
+                <FormField label="授权依据 / 授权附件"><FileUploadField hint="仅支持 PDF，单份上传" onFileChange={setAuthorizationFile} /></FormField>
+              </div>
+            </>
+          ) : (
+            <label className="report-check-label"><input type="checkbox" disabled />显示平台认证身份（仅已认证用户可选）</label>
+          )}
+          <FormField label={external ? "原机构摘要（授权公开）" : "报告摘要"} required>
+            <textarea placeholder="梳理研究背景、关键技术与核心结论，提炼重点研究问题及相关结论。" value={values.报告摘要} onChange={(event) => setValue("报告摘要", event.target.value)} />
+          </FormField>
+          {!external && <fieldset className="report-fieldset">
+            <legend>公开范围</legend>
+            <div className="report-check-options">{reportPublicScopes.map((scope) => <label key={scope}><input type="radio" name="report-public-scope" checked={publicScope === scope} onChange={() => setValue("公开范围", scope)} />{scope}</label>)}</div>
+          </fieldset>}
+          <ReportChecks label="使用权限" options={external ? reportExternalPermissions : reportPlatformPermissions} values={values} setValue={setValue} />
+          {!external && <>
+            <ReportChecks label="脱敏要求" options={["数字（除时间）", "手机号", "关键词"]} values={values} setValue={setValue} />
+            {values.关键词 === "是" && <FormField label="自定义脱敏关键词"><input value={values.自定义脱敏关键词} onChange={(event) => setValue("自定义脱敏关键词", event.target.value)} /></FormField>}
+            {reportType === "战略咨询报告" && <div className="report-detail-module">
+              <strong>关联项目及成果数据（选填，仅战略咨询报告）</strong>
+              <div className="form-row">
+                <FormField label="关联项目"><input value={values.关联项目} onChange={(event) => setValue("关联项目", event.target.value)} /></FormField>
+                <FormField label="成果数据"><input value={values.成果数据} onChange={(event) => setValue("成果数据", event.target.value)} /></FormField>
+              </div>
+            </div>}
+            <label className="report-check-label"><input type="checkbox" checked={values.公开版本确认 === "是"} onChange={(event) => setValue("公开版本确认", event.target.checked ? "是" : "")} />我已检查拟公开版本、脱敏效果及授权设置，确认提交上架。</label>
+          </>}
         </div>
-        <div className="modal-footer"><Button onClick={close}>取消</Button><Button type="submit" variant="primary" disabled={!canSubmit}>保存</Button></div>
+        <div className="modal-footer"><Button onClick={close}>取消</Button><Button disabled={!canSaveDraft} onClick={() => save("草稿")}>保存草稿</Button><Button type="submit" variant="primary" disabled={!canSubmit}>提交</Button></div>
       </form>
+    </>
+  );
+}
+
+function ReportDetails({ close, payload }: { close: () => void; payload: ModalPayload }) {
+  const [preview, setPreview] = useState(false);
+  const external = payload.报告来源 === "外部研报";
+  return (
+    <>
+      <ModalHeader title="报告详情" close={close} />
+      <div className="modal-form">
+        <div className="modal-form-body report-form-fields">
+          <div className="report-source-switch" aria-label="报告来源">
+            {Object.entries(reportSourceLabels).map(([source, label]) => <span className={payload.报告来源 === source ? "current-source" : ""} key={source}>{label}</span>)}
+          </div>
+          <div className="report-detail-module">
+            <span className="report-field-note">版本信息</span>
+            <p className="report-version-row">{payload.版本 || "—"}</p>
+            <div className="report-version-row">
+              <span>{payload.报告成稿 || `${payload.报告标题}.pdf`}</span>
+              <Button onClick={() => setPreview((current) => !current)}>{preview ? "收起成稿" : "查看成稿"}</Button>
+            </div>
+            {preview && <div className="report-draft-preview"><h3>{payload.报告标题}</h3><p>{payload.报告摘要 || "暂无可展示的成稿内容"}</p><small>本地演示预览</small></div>}
+          </div>
+          <strong>报告信息</strong>
+          <dl className="report-detail-fields">
+            {["报告标题", "报告类型", "所属栏目", "主题分类", "行业分类", "内容标签", ...(external ? ["发布机构", "发布时间", "授权方式", "授权有效期"] : ["公开署名", "显示平台认证身份"])].map((field) => (
+              <div key={field}><dt>{field}</dt><dd>{payload[field] || (field === "显示平台认证身份" ? "未勾选" : "—")}</dd></div>
+            ))}
+          </dl>
+          <div className="report-detail-module"><span className="report-field-note">{external ? "原机构摘要（授权公开）" : "报告摘要"}</span><p>{payload.报告摘要 || "—"}</p></div>
+          <dl className="report-detail-fields">
+            {!external && <div><dt>公开范围</dt><dd>{payload.公开范围 || "全平台公开"}</dd></div>}
+            <div><dt>使用权限</dt><dd>{(external ? reportExternalPermissions : reportPlatformPermissions).filter((item) => payload[item] === "是").join("、") || "—"}</dd></div>
+            {!external && <div><dt>脱敏要求</dt><dd>{["数字（除时间）", "手机号", "关键词"].filter((item) => payload[item] === "是").join("、") || "—"}</dd></div>}
+            {external && <div><dt>授权依据 / 授权附件</dt><dd>{payload.授权附件 || "—"}</dd></div>}
+          </dl>
+          {!external && payload.报告类型 === "战略咨询报告" && <div className="report-detail-module">
+            <strong>关联项目及成果数据（选填，仅战略咨询报告）</strong>
+            <dl className="report-detail-fields"><div><dt>关联项目</dt><dd>{payload.关联项目 || "—"}</dd></div><div><dt>成果数据</dt><dd>{payload.成果数据 || "—"}</dd></div></dl>
+          </div>}
+        </div>
+        <div className="modal-footer"><Button onClick={close}>关闭</Button></div>
+      </div>
     </>
   );
 }
@@ -3604,12 +4032,23 @@ function PageModal({ close, payload, onSave }: { close: () => void; payload: Mod
   );
 }
 
-function FileUploadField({ id, accept = "application/pdf", hint = "仅支持 PDF 格式文件", onFileChange }: { id?: string; accept?: string; hint?: string; onFileChange?: (fileName: string) => void }) {
+function FileUploadField({ id, accept = "application/pdf", hint = "仅支持 PDF 格式文件", onFileChange, dropzone = false }: { id?: string; accept?: string; hint?: string; onFileChange?: (fileName: string) => void; dropzone?: boolean }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [fileName, setFileName] = useState("");
+  const [fileError, setFileError] = useState("");
+  const selectFile = (file?: File) => {
+    if (dropzone && file && !/\.pdf$/i.test(file.name) && file.type !== "application/pdf") {
+      setFileError("请选择 PDF 格式文件");
+      return;
+    }
+    setFileError("");
+    setFileName(file?.name || "");
+    onFileChange?.(file?.name || "");
+  };
   const clearFile = () => {
     if (inputRef.current) inputRef.current.value = "";
     setFileName("");
+    setFileError("");
     onFileChange?.("");
   };
   return (
@@ -3620,14 +4059,27 @@ function FileUploadField({ id, accept = "application/pdf", hint = "仅支持 PDF
         className="upload-file-input"
         type="file"
         accept={accept}
-        onChange={(event) => {
-          const nextFileName = event.target.files?.[0]?.name ?? "";
-          setFileName(nextFileName);
-          onFileChange?.(nextFileName);
-        }}
+        onChange={(event) => selectFile(event.target.files?.[0])}
       />
-      <button className="upload-trigger" type="button" onClick={() => inputRef.current?.click()}><Upload size={14} />点击上传</button>
-      <small className="upload-hint">{hint}</small>
+      {dropzone ? (
+        <button
+          className="report-upload-dropzone"
+          type="button"
+          onClick={() => inputRef.current?.click()}
+          onDragOver={(event) => event.preventDefault()}
+          onDrop={(event) => { event.preventDefault(); selectFile(event.dataTransfer.files[0]); }}
+        >
+          <Plus size={20} aria-hidden="true" />
+          <span>点击或拖拽文件到此处上传</span>
+          <small>{hint}</small>
+        </button>
+      ) : (
+        <>
+          <button className="upload-trigger" type="button" onClick={() => inputRef.current?.click()}><Upload size={14} />点击上传</button>
+          <small className="upload-hint">{hint}</small>
+        </>
+      )}
+      {fileError && <small className="report-upload-error" role="alert">{fileError}</small>}
       {fileName && (
         <div className="upload-file-row">
           <FileText size={16} />
@@ -3941,77 +4393,151 @@ function ModalHeader({ title, subtitle, close }: { title: string; subtitle?: str
   return <header className="modal-header"><div><h2>{title}</h2>{subtitle && <p>{subtitle}</p>}</div><button type="button" aria-label="关闭对话框" onClick={close}><X size={20} /></button></header>;
 }
 
-function Sidebar({ active, setActive, collapsed, setCollapsed }: { active: PageKey; setActive: (p: PageKey) => void; collapsed: boolean; setCollapsed: (v: boolean) => void }) {
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({ 审核管理: true, 埋点管理: true });
-  return (
-    <aside className={`sidebar ${collapsed ? "collapsed" : ""}`}>
-      <div className="brand">
-        <img src="./assets/gkx-logo.png" alt="国科信" />
-        {!collapsed && <strong>门户后台管理系统</strong>}
-      </div>
-      <button className="sidebar-fold" onClick={() => setCollapsed(!collapsed)} aria-label={collapsed ? "展开侧栏" : "收起侧栏"}>
-        <img src={collapsed ? "./assets/sidebar-collapsed.svg" : "./assets/sidebar-expanded.svg"} alt="" />
-      </button>
-      <nav>
-        {navSections.map((section) => (
-          <div className="nav-section-block" key={section.label}>
-            {!collapsed && <div className="nav-section-title">{section.label}</div>}
-            {section.items.map((item) => {
-              const ItemIcon = item.icon;
-              const isLeafActive = item.key === active;
-              const hasActiveChild = item.children?.some((child) => child.key === active) ?? false;
-              const isOpen = expanded[item.label] ?? hasActiveChild;
-              if (item.key) {
-                return (
-                  <button className={`group-button nav-leaf ${isLeafActive ? "active" : ""}`} title={collapsed ? item.label : undefined} onClick={() => setActive(item.key!)} key={item.label}>
-                    <ItemIcon className="nav-item-icon" size={20} strokeWidth={1.2} />
-                    {!collapsed && <span>{item.label}</span>}
-                  </button>
-                );
-              }
-              return (
-                <div className={`nav-group ${hasActiveChild ? "has-active" : ""}`} key={item.label}>
-                  <button className="group-button nav-parent" aria-haspopup={collapsed ? "menu" : undefined} onClick={() => !collapsed && setExpanded({ ...expanded, [item.label]: !isOpen })}>
-                    <ItemIcon className="nav-item-icon" size={20} strokeWidth={1.2} />
-                    {!collapsed && <><span>{item.label}</span><ChevronDown className={`nav-chevron ${isOpen ? "rotate" : ""}`} size={16} strokeWidth={1.2} /></>}
-                  </button>
-                  {!collapsed && isOpen && <div className="group-children">{item.children?.map((child) => <button className={active === child.key ? "active" : ""} onClick={() => setActive(child.key)} key={child.key}>{child.label}</button>)}</div>}
-                  {collapsed && <div className="collapsed-submenu" role="menu" aria-label={`${item.label}二级菜单`}><strong>{item.label}</strong>{item.children?.map((child) => <button type="button" role="menuitem" className={active === child.key ? "active" : ""} onClick={() => setActive(child.key)} key={child.key}>{child.label}</button>)}</div>}
-                </div>
-              );
-            })}
+function Sidebar({ active, setActive, collapsed }: { active: PageKey; setActive: (page: PageKey) => void; collapsed: boolean }) {
+  const [closedGroups, setClosedGroups] = useState<Set<string>>(() => new Set());
+
+  const toggleGroup = (group: string) => setClosedGroups((current) => {
+    const next = new Set(current);
+    if (next.has(group)) next.delete(group);
+    else next.add(group);
+    return next;
+  });
+
+  const renderItems = (items: AdminNavItem[], depth = 0) => (
+    <ul className={depth ? "admin-nav-children" : "admin-nav-items"}>{items.map((item) => {
+      if ("key" in item) {
+        const Icon = item.icon;
+        return <li key={item.key}>
+          <button type="button" className="admin-nav-row" aria-current={active === item.key ? "page" : undefined} aria-label={collapsed ? item.label : undefined} title={collapsed ? item.label : undefined} onClick={() => setActive(item.key)}>
+            {collapsed && Icon && <Icon size={20} strokeWidth={1.2} aria-hidden="true" />}
+            <span className={collapsed ? "admin-nav-rail-label" : undefined}>{item.label}</span>
+          </button>
+        </li>;
+      }
+      const Icon = item.icon;
+      const leaves = navigationLeaves(item.children);
+      const activeBranch = leaves.some((leaf) => leaf.key === active);
+      const isOpen = !closedGroups.has(item.label);
+      if (collapsed) return (
+        <li className="admin-nav-rail-group" key={item.label}>
+          <button type="button" className={`admin-nav-row${activeBranch ? " is-branch-active" : ""}`} aria-label={item.label} title={item.label}>
+            <Icon size={20} strokeWidth={1.2} aria-hidden="true" />
+          </button>
+          <div className="admin-nav-rail-popover">
+            <strong>{item.label}</strong>
+            {leaves.map((leaf) => <button type="button" className="admin-nav-row" aria-current={active === leaf.key ? "page" : undefined} key={leaf.key} onClick={() => setActive(leaf.key)}>{leaf.label}</button>)}
           </div>
-        ))}
-      </nav>
+        </li>
+      );
+      return (
+        <li key={item.label}>
+          <button type="button" className={`admin-nav-row admin-nav-disclosure${activeBranch ? " is-branch-active" : ""}`} aria-expanded={isOpen} onClick={() => toggleGroup(item.label)}>
+            <span>{item.label}</span><ChevronDown size={14} strokeWidth={1.2} aria-hidden="true" />
+          </button>
+          {isOpen && renderItems(item.children, depth + 1)}
+        </li>
+      );
+    })}</ul>
+  );
+
+  return (
+    <aside className={`admin-sidebar${collapsed ? " is-rail" : ""}`} id="admin-sidebar">
+      <nav aria-label="管理后台导航">{renderItems(adminNavigation)}</nav>
     </aside>
   );
 }
 
-function TopBar({ collapsed, onMenu, onSearch }: { collapsed: boolean; onMenu: () => void; onSearch: () => void }) {
-  const [notifications, setNotifications] = useState(false);
-  const [profile, setProfile] = useState(false);
+const portalPrototype = "https://icapk.github.io/gkx-ai-strategy-portal/";
+const portalHeaderItems = [
+  { label: "首页", path: "" },
+  { label: "科学研究", path: "ai-research.html" },
+  { label: "未来教育", path: "education.html" },
+  { label: "科技评价", path: "evaluation.html" },
+  { label: "战略咨询", path: "strategy.html" },
+  { label: "应用管理" },
+  { label: "集群服务", path: "apps/cluster-service/dist/" },
+];
+
+function TopBar({ collapsed, mobileOpen, onCollapse, onMenu, onSearch, go }: {
+  collapsed: boolean; mobileOpen: boolean; onCollapse: () => void; onMenu: () => void;
+  onSearch: () => void; go: (page: PageKey) => void;
+}) {
+  const [panel, setPanel] = useState<"todos" | "messages" | "profile" | null>(null);
+  const togglePanel = (next: typeof panel) => setPanel((current) => current === next ? null : next);
+  const todos = [
+    { key: "workflow-center", label: "流程中心", detail: "查看审批流程", icon: ClipboardCheck },
+    { key: "audit-content", label: "评论审核", detail: "查看待审核内容", icon: FileBarChart },
+  ] as const;
+  const messages = [
+    { key: "report-management", label: "报告管理", detail: "报告审核", icon: FileBarChart },
+    { key: "workflow-center", label: "审核管理", detail: "流程中心", icon: ClipboardCheck },
+    { key: "event-dashboard", label: "埋点管理", detail: "埋点数据统计", icon: Activity },
+  ] as const;
   return (
-    <header className={`topbar ${collapsed ? "wide" : ""}`}>
-      <button className="mobile-menu" onClick={onMenu}><Menu size={20} /></button>
-      <button className="global-search" onClick={onSearch}><Search size={17} /><span>搜索菜单</span><kbd>⌘ K</kbd></button>
-      <div className="top-actions">
-        <button className="top-link"><MessageSquareMore size={16} /><span>帮助</span></button>
-        <button className="top-link"><LayoutGrid size={16} /><span>应用</span></button>
-        <div className="popover-wrap">
-          <button className="top-icon" onClick={() => { setNotifications(!notifications); setProfile(false); }}><Bell size={19} /><i /></button>
-          {notifications && <div className="popover notification-pop"><header><b>消息通知</b><button>全部已读</button></header>{[["报告管理", "报告审核", "2分钟前"], ["审核管理", "流程中心", "1小时前"], ["埋点管理", "埋点数据统计", "昨天"]].map(([t, d, time], i) => <div className="notice-item" key={t}><span className={`notice-icon n${i + 1}`}>{i === 0 ? <FileBarChart size={16} /> : i === 1 ? <ClipboardCheck size={16} /> : <Activity size={16} />}</span><div><b>{t}</b><p>{d}</p><small>{time}</small></div></div>)}<footer>查看全部通知 <ChevronRight size={14} /></footer></div>}
+    <header className="admin-portal-header" onKeyDown={(event) => {
+      if (event.key === "Escape") {
+        if (panel) setPanel(null);
+        else if (mobileOpen) onMenu();
+      }
+    }}>
+      <a className="admin-portal-brand" href={portalPrototype}><img src="./assets/gkx-logo.png" alt="" /><strong>深圳国际科技信息中心</strong></a>
+      <button className="admin-sidebar-toggle desktop-toggle" type="button" onClick={onCollapse} aria-expanded={!collapsed} aria-controls="admin-sidebar" aria-label={collapsed ? "展开侧栏" : "收起侧栏"}>
+        <img src={collapsed ? "./assets/sidebar-collapsed.svg" : "./assets/sidebar-expanded.svg"} alt="" />
+      </button>
+      <button className="admin-sidebar-toggle mobile-toggle" type="button" onClick={onMenu} aria-expanded={mobileOpen} aria-controls="admin-sidebar" aria-label={mobileOpen ? "关闭后台导航" : "打开后台导航"}><Menu size={20} strokeWidth={1.2} aria-hidden="true" /></button>
+      <nav className="admin-portal-nav" aria-label="门户主导航">
+        {portalHeaderItems.map((item) => item.path === undefined
+          ? <button type="button" aria-current="page" onClick={() => go("report-management")} key={item.label}>{item.label}</button>
+          : <a href={portalPrototype + item.path} key={item.label}>{item.label}</a>)}
+      </nav>
+      <div className="admin-header-actions">
+        <button className="admin-header-action admin-workbench-entry" type="button" onClick={() => { setPanel(null); onSearch(); }} aria-label="工作台">
+          <LayoutGrid size={20} strokeWidth={1.5} aria-hidden="true" /><span>工作台</span>
+        </button>
+        <div className="popover-wrap admin-todo-entry">
+          <button className="admin-header-action" type="button" onClick={() => togglePanel("todos")} aria-expanded={panel === "todos"} aria-controls="admin-todo-panel">
+            <BriefcaseBusiness size={20} strokeWidth={1.5} aria-hidden="true" /><span>待办中心</span>
+          </button>
+          {panel === "todos" && <div className="popover notification-pop admin-header-popover" id="admin-todo-panel"><header><b>待办中心</b></header>
+            {todos.map(({ key, label, detail, icon: Icon }) => <button type="button" className="notice-item admin-notice-link" key={key} onClick={() => { go(key); setPanel(null); }}>
+              <span className="notice-icon"><Icon size={16} aria-hidden="true" /></span><span><b>{label}</b><small>{detail}</small></span>
+            </button>)}
+          </div>}
         </div>
         <div className="popover-wrap">
-          <button className="profile-button" onClick={() => { setProfile(!profile); setNotifications(false); }}><img src="./assets/user-avatar.png" alt="系统管理员" /><b>系统管理员</b><ChevronDown size={12} /></button>
-          {profile && <div className="popover profile-pop"><button><CircleUserRound size={16} />个人中心</button><button><LockKeyhole size={16} />修改密码</button><i /><button className="logout"><LogOut size={16} />退出登录</button></div>}
+          <button className="admin-header-action" type="button" onClick={() => togglePanel("messages")} aria-label="消息中心" aria-expanded={panel === "messages"} aria-controls="admin-message-panel">
+            <Bell size={20} strokeWidth={1.5} aria-hidden="true" /><span>消息中心</span>
+          </button>
+          {panel === "messages" && <div className="popover notification-pop admin-header-popover" id="admin-message-panel"><header><b>消息中心</b></header>
+            {messages.map(({ key, label, detail, icon: Icon }) => <button type="button" className="notice-item admin-notice-link" key={key} onClick={() => { go(key); setPanel(null); }}>
+              <span className="notice-icon"><Icon size={16} aria-hidden="true" /></span><span><b>{label}</b><small>{detail}</small></span>
+            </button>)}
+          </div>}
+        </div>
+        <div className="popover-wrap">
+          <button type="button" className="profile-button admin-profile" onClick={() => togglePanel("profile")} aria-label="系统管理员账户" aria-expanded={panel === "profile"} aria-controls="admin-profile-panel">
+            <span className="admin-profile-avatar" aria-hidden="true">管</span><b>系统管理员</b><ChevronDown size={12} aria-hidden="true" />
+          </button>
+          {panel === "profile" && <div className="popover profile-pop admin-header-popover" id="admin-profile-panel">
+            <button type="button"><CircleUserRound size={16} aria-hidden="true" />个人中心</button>
+            <button type="button"><LockKeyhole size={16} aria-hidden="true" />修改密码</button>
+            <i /><button type="button" className="logout"><LogOut size={16} aria-hidden="true" />退出登录</button>
+          </div>}
         </div>
       </div>
     </header>
   );
 }
 
+const officialAssetControls = { Button, DataTable, ActionLinks, StatusTag, FormField, ModalHeader };
+export type OfficialAssetControls = typeof officialAssetControls;
+
 export default function App() {
   const [active, setActive] = useState<PageKey>("report-management");
+  const [assetLibraries, setAssetLibraries] = useState(officialLibraries);
+  const [assetTemplates, setAssetTemplates] = useState(officialTemplates);
+  const [assetLibraryId, setAssetLibraryId] = useState<string | null>(null);
+  const assetLibrary = assetLibraries.find((library) => library.id === assetLibraryId);
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [formWorkspaceOpen, setFormWorkspaceOpen] = useState(false);
@@ -4029,8 +4555,23 @@ export default function App() {
   useEffect(() => {
     if (active !== "form-center") setFormWorkspaceOpen(false);
   }, [active]);
+  useEffect(() => {
+    const desktop = window.matchMedia("(min-width: 901px)");
+    const syncDesktop = () => { if (desktop.matches) setMobileOpen(false); };
+    desktop.addEventListener("change", syncDesktop);
+    return () => desktop.removeEventListener("change", syncDesktop);
+  }, []);
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented) setMobileOpen(false);
+    };
+    window.addEventListener("keydown", onEscape);
+    return () => window.removeEventListener("keydown", onEscape);
+  }, [mobileOpen]);
   const currentTitle = pageLabels[active];
-  const breadcrumbSection = breadcrumbSections[active];
+  const isOfficialAsset = active === "official-knowledge" || active === "official-templates";
+  const breadcrumbSection = isOfficialAsset ? "官方资产" : systemManagementPages.includes(active) ? "系统管理" : "权限管理";
   const breadcrumbParent = breadcrumbParents[active];
   const breadcrumbParentTarget = breadcrumbParentTargets[active];
   const openModal: OpenModal = (type, options = {}) => setModal({
@@ -4040,7 +4581,7 @@ export default function App() {
     onConfirm: options.onConfirm,
     onSave: options.onSave,
   });
-  const go = (key: PageKey) => { setActive(key); setMobileOpen(false); };
+  const go = (key: PageKey) => { setActive(key); setAssetLibraryId(null); setMobileOpen(false); };
   const returnToFormCenter = () => {
     setFormWorkspaceOpen(false);
     setFormCenterVersion((version) => version + 1);
@@ -4048,6 +4589,13 @@ export default function App() {
   };
   const page = useMemo(() => {
     if (active === "report-management") return <ReportManagement openModal={openModal} notify={notify} />;
+    if (active === "official-knowledge" || active === "official-templates") return (
+      <OfficialAssets
+        key={active} mode={active} ui={officialAssetControls}
+        libraries={assetLibraries} setLibraries={setAssetLibraries} templates={assetTemplates} setTemplates={setAssetTemplates}
+        library={assetLibrary} openLibrary={setAssetLibraryId} notify={notify}
+      />
+    );
     if (active === "workflow-center") return <WorkflowCenter openModal={openModal} notify={notify} />;
     if (active === "form-center") return <FormCenter key={formCenterVersion} openModal={openModal} notify={notify} onWorkspaceChange={setFormWorkspaceOpen} />;
     if (active === "audit-content") return <AuditContent />;
@@ -4056,26 +4604,41 @@ export default function App() {
     if (active === "org-management" || active === "user-management") return <UserManagement openModal={openModal} notify={notify} />;
     if (active === "role-management") return <RoleManagement openModal={openModal} onPermissionConfig={() => go("permission-config")} />;
     if (active === "page-management") return <PageManagement openModal={openModal} notify={notify} />;
-    if (active === "resource-management") return <ResourceManagement openModal={openModal} notify={notify} />;
-    return <PermissionConfig notify={notify} />;
-  }, [active, formCenterVersion]);
+    const resourceView = resourceViews[active];
+    if (resourceView) return <ResourceManagement view={resourceView} openModal={openModal} notify={notify} />;
+    return <PermissionConfig view={permissionViews[active] ?? "users"} go={go} notify={notify} />;
+  }, [active, formCenterVersion, assetLibraries, assetTemplates, assetLibrary, notify]);
   return (
     <div className={`app-shell ${collapsed ? "is-sidebar-collapsed" : ""}`}>
-      <div className={mobileOpen ? "mobile-sidebar open" : "mobile-sidebar"}><Sidebar active={active} setActive={go} collapsed={collapsed} setCollapsed={setCollapsed} /></div>
-      {mobileOpen && <button className="mobile-overlay" onClick={() => setMobileOpen(false)} aria-label="关闭导航" />}
-      <TopBar collapsed={collapsed} onMenu={() => setMobileOpen(!mobileOpen)} onSearch={() => setCommand(true)} />
+      <TopBar collapsed={collapsed} mobileOpen={mobileOpen} onCollapse={() => setCollapsed(!collapsed)} onMenu={() => setMobileOpen(!mobileOpen)} onSearch={() => setCommand(true)} go={go} />
+      <div className={mobileOpen ? "admin-sidebar-frame is-open" : "admin-sidebar-frame"}><Sidebar active={active} setActive={go} collapsed={collapsed && !mobileOpen} /></div>
+      {mobileOpen && <button className="mobile-overlay" type="button" onClick={() => setMobileOpen(false)} aria-label="关闭导航" />}
       <main className={collapsed ? "main collapsed" : "main"}>
         <div className="page-heading">
           <nav className="breadcrumb" aria-label="面包屑">
+            {active === "official-knowledge" && assetLibrary && <>
+              <button type="button" className="breadcrumb-back" onClick={() => setAssetLibraryId(null)}>
+                <ChevronLeft size={16} strokeWidth={1.2} aria-hidden="true" />返回
+              </button>
+              <span className="breadcrumb-back-divider" aria-hidden="true" />
+            </>}
             <span className="breadcrumb-section">{breadcrumbSection}</span>
             <span className="breadcrumb-separator" aria-hidden="true">/</span>
-            {breadcrumbParent && breadcrumbParentTarget && (
+            {breadcrumbParent && (
               <>
-                <button type="button" className="breadcrumb-link" onClick={() => go(breadcrumbParentTarget)}>{breadcrumbParent}</button>
+                {breadcrumbParentTarget
+                  ? <button type="button" className="breadcrumb-link" onClick={() => go(breadcrumbParentTarget)}>{breadcrumbParent}</button>
+                  : <span className="breadcrumb-section">{breadcrumbParent}</span>}
                 <span className="breadcrumb-separator" aria-hidden="true">/</span>
               </>
             )}
-            {active === "form-center" && formWorkspaceOpen ? (
+            {active === "official-knowledge" && assetLibrary ? (
+              <>
+                <button type="button" className="breadcrumb-link" onClick={() => setAssetLibraryId(null)}>{currentTitle}</button>
+                <span className="breadcrumb-separator" aria-hidden="true">/</span>
+                <span className="breadcrumb-current" aria-current="page">{assetLibrary.name}</span>
+              </>
+            ) : active === "form-center" && formWorkspaceOpen ? (
               <>
                 <button type="button" className="breadcrumb-link" onClick={returnToFormCenter}>{currentTitle}</button>
                 <span className="breadcrumb-separator" aria-hidden="true">/</span>
